@@ -10,7 +10,7 @@
 [![](https://img.shields.io/badge/version-0.1.2-success)](https://github.com/yanmengli123/rice-endosperm-desktop/releases/tag/v0.1.2)
 [![](https://img.shields.io/badge/desktop-Tauri_2+React-orange)](https://github.com/yanmengli123/rice-endosperm-desktop)
 
-[[上游项目 xerrors/Yuxi]](https://github.com/xerrors/Yuxi) · [[桌面客户端仓库]](https://github.com/yanmengli123/rice-endosperm-desktop) · [[使用文档]](./docs/develop-guides/)
+[[安装部署]](https://github.com/yanmengli123/rice-endosperm-agent/blob/codex/yuxi-v08-compat/QUICK-DEPLOY.md) · [[上游项目 xerrors/Yuxi]](https://github.com/xerrors/Yuxi) · [[桌面客户端仓库]](https://github.com/yanmengli123/rice-endosperm-desktop) · [[使用文档]](./docs/develop-guides/)
 
 </div>
 
@@ -51,6 +51,12 @@
 | 部署 | Docker Compose |
 
 ## 快速开始
+
+**部署水稻胚乳智能体**请使用 `codex/yuxi-v08-compat` 分支。Windows 可下载后双击 `deploy.cmd`，Linux 可按指南使用 Docker Compose。当前定制版兼容目标为 **Yuxi v0.8.0.beta5**。
+
+[安装部署指南](https://github.com/yanmengli123/rice-endosperm-agent/blob/codex/yuxi-v08-compat/QUICK-DEPLOY.md) · [下载兼容版 ZIP](https://github.com/yanmengli123/rice-endosperm-agent/archive/refs/heads/codex/yuxi-v08-compat.zip)
+
+以下步骤适用于 `main` 分支的开发环境。
 
 ### 前置条件
 
