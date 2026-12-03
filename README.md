@@ -1,7 +1,5 @@
 <div align="center">
 
-Windows 下载后可运行 [部署入口](QUICK-DEPLOY.md)，首次启动时自动创建独立的数据目录。
-
 # 稻芯智析 · 服务端 (Rice Endosperm Agent — Server)
 
 <p><strong>面向水稻胚乳研究的多智能体知识库平台</strong><br/>
@@ -12,7 +10,7 @@ Windows 下载后可运行 [部署入口](QUICK-DEPLOY.md)，首次启动时自�
 [![](https://img.shields.io/badge/version-0.1.2-success)](https://github.com/yanmengli123/rice-endosperm-desktop/releases/tag/v0.1.2)
 [![](https://img.shields.io/badge/desktop-Tauri_2+React-orange)](https://github.com/yanmengli123/rice-endosperm-desktop)
 
-[[上游项目 xerrors/Yuxi]](https://github.com/xerrors/Yuxi) · [[桌面客户端仓库]](https://github.com/yanmengli123/rice-endosperm-desktop) · [[使用文档]](./docs/develop-guides/)
+[[安装部署]](QUICK-DEPLOY.md) · [[上游项目 xerrors/Yuxi]](https://github.com/xerrors/Yuxi) · [[桌面客户端仓库]](https://github.com/yanmengli123/rice-endosperm-desktop) · [[使用文档]](./docs/develop-guides/)
 
 </div>
 
@@ -54,34 +52,34 @@ Windows 下载后可运行 [部署入口](QUICK-DEPLOY.md)，首次启动时自�
 
 ## 快速开始
 
-### 前置条件
+部署水稻胚乳智能体请使用 [安装部署指南](QUICK-DEPLOY.md)。Windows 下载源码后可双击 `deploy.cmd`，Linux 使用 Docker Compose。当前分支的上游兼容目标为 Yuxi `v0.8.0.beta5`。
+
+### 开发环境
+
+#### 前置条件
 
 - 已安装 [Docker](https://docs.docker.com/get-docker/) 与 Docker Compose v2
 - 至少一个兼容 OpenAI 接口的大模型 API Key(推荐 [SiliconFlow](https://cloud.siliconflow.cn/i/Eo5yTHGJ))
 - 8 GB 以上内存(知识库全功能建议 16 GB)
 
-### 1. 克隆代码
+#### 1. 克隆代码
 
 ```bash
-git clone https://github.com/yanmengli123/rice-endosperm-agent.git
+git clone --branch codex/yuxi-v08-compat --single-branch https://github.com/yanmengli123/rice-endosperm-agent.git
 cd rice-endosperm-agent
 ```
 
-### 2. 准备环境变量
+#### 2. 初始化开发配置
 
 ```bash
-cp .env.template .env
-# 编辑 .env,至少填入:
-#   SILICONFLOW_API_KEY=<你的 key>
-#   YUXI_CORS_ORIGINS=https://你的域名,http://localhost:5175
-# 其余密码类变量留空即可,初始化脚本会自动生成随机值
+bash scripts/init.sh
 ```
 
-### 3. 启动服务
+#### 3. 启动服务
 
 ```bash
 # 全功能(包含知识库/图谱/文档解析)
-docker compose up -d
+docker compose up -d --build
 
 # LITE 轻量模式(跳过 Milvus/Neo4j/MinerU/PaddleX,推荐 8 GB 内存机器)
 make up-lite
@@ -90,7 +88,7 @@ make up-lite
 docker compose ps
 ```
 
-### 4. 访问
+#### 4. 访问
 
 打开浏览器:
 
@@ -98,7 +96,7 @@ docker compose ps
 - API 文档: `http://localhost:5050/docs`
 - 健康检查: `http://localhost:5050/api/system/health`
 
-### 5. 启动 APISIX 网关(可选,生产部署推荐)
+#### 5. 启动开发环境的 APISIX 网关（可选）
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.apisix.yml up -d
@@ -116,43 +114,7 @@ docker compose -f docker-compose.yml -f docker-compose.apisix.yml up -d
 
 ## 生产部署
 
-本仓库已支持通过 Nginx 反向代理部署到自有域名。零源代码改动即可挂在子路径或独立子域名。
-
-最小示例(独立子域名 `rice.yanmengli.cn`):
-
-```nginx
-server {
-    listen 443 ssl http2;
-    server_name rice.yanmengli.cn;
-
-    ssl_certificate     /etc/letsencrypt/live/rice.yanmengli.cn/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/rice.yanmengli.cn/privkey.pem;
-
-    location / {
-        proxy_pass http://127.0.0.1:5175;
-        proxy_http_version 1.1;
-        proxy_set_header Host              $host;
-        proxy_set_header X-Real-IP         $remote_addr;
-        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_set_header Upgrade           $http_upgrade;
-        proxy_set_header Connection        "upgrade";
-    }
-
-    location /api/ {
-        proxy_pass http://127.0.0.1:5050;
-        proxy_http_version 1.1;
-        proxy_set_header Host              $host;
-        proxy_set_header X-Real-IP         $remote_addr;
-        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_buffering off;
-        proxy_read_timeout 300s;
-    }
-}
-```
-
-端口映射到 `127.0.0.1` 而不是 `0.0.0.0` 避免服务被外网绕过 Nginx 直接打到。
+Linux 上线请参阅 [生产部署指南](docs/advanced/deployment.md)，按步骤准备密钥和独立数据目录，启动容器并完成 HTTPS 与就绪验证。
 
 ## 项目结构
 

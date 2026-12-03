@@ -1,11 +1,12 @@
 # 生产部署指南
 
-本文档介绍如何在生产环境中部署 Yuxi。
+本文档介绍如何在 Linux 上部署水稻胚乳智能体的 `codex/yuxi-v08-compat` 分支。Windows 请参阅 [GitHub 安装部署指南](https://github.com/yanmengli123/rice-endosperm-agent/blob/codex/yuxi-v08-compat/QUICK-DEPLOY.md)。
 
 ## 前置要求
 
-- Docker Engine (v24.0+)
-- Docker Compose (v2.20+)
+- [Docker Engine](https://docs.docker.com/engine/install/)（v24.0+）
+- [Docker Compose 插件](https://docs.docker.com/compose/install/linux/)（v2.20+）
+- Git、OpenSSL 和可用的模型供应商 API Key
 - NVIDIA Container Toolkit（如需使用 GPU 服务）
 
 ::: warning 注意事项
@@ -16,15 +17,21 @@
 
 ## 部署步骤
 
-### 1. 准备配置文件
+### 1. 获取源码并准备配置
 
-为避免与开发环境冲突，生产环境建议使用 `.env.prod` 文件：
+在兼容分支的源码根目录准备独立的生产配置和数据目录。已经有配置时保留原文件。
 
 ```bash
-cp .env.template .env.prod
+git clone --branch codex/yuxi-v08-compat --single-branch https://github.com/yanmengli123/rice-endosperm-agent.git
+cd rice-endosperm-agent
+if [ ! -e .env.prod ]; then
+  (umask 077; cp .env.template .env.prod)
+fi
+chmod 600 .env.prod
+mkdir -p "$HOME/.local/share/rice-endosperm/volumes"
 ```
 
-编辑 `.env.prod`，设置强密码和必要的 API 密钥：
+编辑 `.env.prod`。为下列凭据分别运行一次 `openssl rand -hex 32`，将输出填入对应变量。MinIO 的访问标识 `MINIO_ACCESS_KEY` 可用 `openssl rand -hex 8` 生成。
 
 ```sh
 POSTGRES_PASSWORD=
@@ -32,29 +39,45 @@ NEO4J_PASSWORD=
 MINIO_ACCESS_KEY=
 MINIO_SECRET_KEY=
 JWT_SECRET_KEY=
-YUXI_INSTANCE_ID=
+YUXI_SECRET_MASTER_KEY=
 SANDBOX_PROVISIONER_TOKEN=
-SILICONFLOW_API_KEY=
 ```
 
-生产 Compose 会在前七项配置缺失或为空时拒绝启动，并提示具体变量名。`JWT_SECRET_KEY` 和 `SANDBOX_PROVISIONER_TOKEN` 均应至少使用 32 字节随机值并持久保存，可分别使用 `openssl rand -hex 32` 生成；两者不能复用。`YUXI_INSTANCE_ID` 应是每套部署稳定且唯一的实例标识。模型 API 密钥按实际使用的供应商配置。
+设置以下部署参数。模板已含有部分变量，请修改原有值。每套部署使用稳定且唯一的 `YUXI_INSTANCE_ID`，并为数据和配置保留备份。模型密钥可以在启动后通过网页配置。
+
+```dotenv
+YUXI_INSTANCE_ID=rice-endosperm
+YUXI_CONTAINER_PREFIX=rice-endosperm-
+YUXI_DATA_DIR=${HOME}/.local/share/rice-endosperm/volumes
+YUXI_WEB_BIND=127.0.0.1
+YUXI_WEB_PORT=5180
+YUXI_PUBLIC_WEB_URL=http://127.0.0.1:5180
+APISIX_HTTP_BIND=127.0.0.1
+APISIX_HTTP_PORT=9089
+YUXI_MILVUS_IMAGE=milvusdb/milvus:v2.5.17
+SANDBOX_DOCKER_NETWORK_PREFIX=rice-endosperm-net
+SANDBOX_DOCKER_SANDBOX_PREFIX=rice-endosperm-sandbox
+```
+
+首次在远程服务器配置时，可从本机执行 `ssh -L 5180:127.0.0.1:5180 user@server`，再通过本机浏览器完成安装。对外服务使用 HTTPS 反向代理，将站点请求转发至 `127.0.0.1:5180`，并将 `YUXI_PUBLIC_WEB_URL` 设为实际 HTTPS 地址。代理应保留转发头，并关闭流式响应的代理缓冲。数据库和对象存储继续留在容器网络内。
 
 ### 2. 启动服务
 
-使用生产环境配置文件启动：
+在源码根目录运行。首次构建需要下载基础镜像和依赖。
 
 ```bash
-# 仅启动核心服务（CPU 模式）
-docker compose -f docker-compose.prod.yml up -d --build
-
-# 启动所有服务（包含 GPU OCR）
-docker compose -f docker-compose.prod.yml --profile all up -d --build
+docker compose --env-file .env.prod -p rice-endosperm -f docker-compose.prod.yml config --quiet
+docker compose --env-file .env.prod -p rice-endosperm -f docker-compose.prod.yml build api web sandbox-provisioner
+docker compose --env-file .env.prod -p rice-endosperm -f docker-compose.prod.yml up -d --no-build --wait --wait-timeout 600
 ```
+
+上述命令启动默认服务栈。使用 GPU 解析服务时，先按 Compose 文件的要求准备 GPU、运行环境和对应的解析服务镜像，再按需启用 `all` profile。
 
 ### 3. 验证部署
 
-- Web 访问：http://localhost（直接通过 80 端口）
-- API 健康检查：`curl http://localhost/api/system/health`
+- 打开 [Web 管理界面](http://127.0.0.1:5180)，创建首个管理员并配置模型供应商。
+- 运行 `curl -fsS http://127.0.0.1:5180/api/system/ready`。返回的 JSON 中 `status` 应为 `ready`。
+- 发起一次智能体对话，并用测试文件验证知识库上传与检索。
 
 公开头像和 Agent 图片通过前端同源路径 `/minio/public/...` 读取，由 Nginx 只读代理到 MinIO 的 `public` bucket。无需也不应向公网开放 MinIO 的 `9000` 对象 API 或 `9001` 管理控制台；知识库等私有 bucket 不经过这个代理。需要使用独立静态资源域名时，可在 `.env.prod` 中设置 `MINIO_PUBLIC_URL=https://assets.example.com`，并在该域名侧保持同等的只读 bucket 限制。
 
@@ -82,29 +105,34 @@ docker compose -f docker-compose.prod.yml --profile all up -d --build
 PostgreSQL 可以在数据库容器内使用交互式命令修改，避免新密码出现在 shell 历史和进程参数中：
 
 ```bash
-docker compose -f docker-compose.prod.yml exec postgres psql -U postgres -d yuxi -c '\password postgres'
+docker compose --env-file .env.prod -p rice-endosperm -f docker-compose.prod.yml exec postgres psql -U postgres -d yuxi -c '\password postgres'
 ```
 
 Neo4j 应使用 `cypher-shell` 的当前用户密码修改流程；MinIO 应使用 `mc admin` 或部署所采用的密钥管理流程。不要把真实密码写入文档、测试脚本或命令历史。完成凭据轮换并配置 `SANDBOX_PROVISIONER_TOKEN` 后，再执行下面的重建命令。
 
 ### 更新代码
 
-```bash
-# 拉取最新代码
-git pull
+记录当前提交。停写后备份 `.env.prod` 和 `YUXI_DATA_DIR`，或按各存储服务的备份流程取得一致的备份。其中的 `YUXI_SECRET_MASTER_KEY` 用于解密已有模型等凭据，更新时保留原值。数据库已迁移后，应同时恢复升级前的数据和对应代码才能回滚。
 
-# 重新构建并启动
-docker compose -f docker-compose.prod.yml up -d --build
+```bash
+git pull --ff-only
+docker compose --env-file .env.prod -p rice-endosperm -f docker-compose.prod.yml build api web sandbox-provisioner
+docker compose --env-file .env.prod -p rice-endosperm -f docker-compose.prod.yml up -d --no-build --wait --wait-timeout 600
 ```
+
+更新后再次执行就绪检查，验证对话与知识库。
 
 生产 Compose 不再向宿主机发布 PostgreSQL 和文档解析服务端口。确需从宿主机维护时，优先使用 `docker compose exec`；不要为了临时调试把这些端口重新暴露到公网。
 
 ### 查看日志
 
 ```bash
-# API 日志
-docker logs -f api-prod
+docker compose --env-file .env.prod -p rice-endosperm -f docker-compose.prod.yml ps
+docker compose --env-file .env.prod -p rice-endosperm -f docker-compose.prod.yml logs --tail 100 api web
+```
 
-# Nginx 访问日志
-docker logs -f web-prod
+需要停机备份时，只停止本实例并保留数据：
+
+```bash
+docker compose --env-file .env.prod -p rice-endosperm -f docker-compose.prod.yml stop
 ```
